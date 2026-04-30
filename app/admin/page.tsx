@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation"
 
 export default function AdminPage() {
 const router = useRouter()
-
+const [aktifTab, setAktifTab] = useState<"urun" | "kategori">("urun")
 useEffect(() => {
 kontrol()
 }, [])
@@ -80,24 +80,56 @@ veriGetir()
 }
 
 const gorselYukle = async () => {
-if (!file) return null
+  if (!file) return null
 
+  try {
+    // 🔥 RESMİ JPG'YE ÇEVİR
+    const img = new Image()
+    const canvas = document.createElement("canvas")
+    const ctx = canvas.getContext("2d")
 
-const fileName = `${Date.now()}-${file.name}`
+    const url = URL.createObjectURL(file)
 
-const { error } = await supabase.storage
-  .from("urunler")
-  .upload(fileName, file)
+    await new Promise((resolve) => {
+      img.onload = resolve
+      img.src = url
+    })
 
-if (error) {
-  console.error("Upload hata:", error)
-  return null
-}
+    canvas.width = img.width
+    canvas.height = img.height
 
-const { data } = supabase.storage.from("urunler").getPublicUrl(fileName)
-return data.publicUrl
+    ctx?.drawImage(img, 0, 0)
 
+    // 🔥 KALİTE DÜŞÜR (yükleme garantisi)
+    const blob: Blob = await new Promise((resolve) =>
+      canvas.toBlob(resolve as any, "image/jpeg", 0.7)
+    )
 
+    const newFile = new File([blob], `${Date.now()}.jpg`, {
+      type: "image/jpeg",
+    })
+
+    const fileName = newFile.name
+
+    const { error } = await supabase.storage
+      .from("urunler")
+      .upload(fileName, newFile)
+
+    if (error) {
+      console.error("Upload hata:", error)
+      return null
+    }
+
+    const { data } = supabase.storage
+      .from("urunler")
+      .getPublicUrl(fileName)
+
+    return data.publicUrl
+
+  } catch (err) {
+    console.error("Dönüştürme hatası:", err)
+    return null
+  }
 }
 
 const urunSil = async (id: string) => {
@@ -174,24 +206,175 @@ return ( <div className="min-h-screen bg-[#f7f7f5] px-4 sm:px-6 py-6 sm:py-10 te
   </div>
 
   {/* GRID */}
-  <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8">
+<div className="bg-white border rounded-2xl p-4 sm:p-6 shadow-sm">
 
-    {/* KATEGORİ */}
-    <div className="bg-white border rounded-2xl p-4 sm:p-6 shadow-sm">
-      <h2 className="font-semibold mb-4">Kategori Ekle</h2>
+  {/* TAB */}
+  <div className="flex gap-2 mb-6">
+    <button
+      type="button"
+      onClick={() => setAktifTab("urun")}
+      className={`flex-1 py-2 rounded-xl text-sm font-medium ${
+        aktifTab === "urun"
+          ? "bg-green-600 text-white"
+          : "bg-zinc-100"
+      }`}
+    >
+      Ürün Ekle
+    </button>
+
+    <button
+      type="button"
+      onClick={() => setAktifTab("kategori")}
+      className={`flex-1 py-2 rounded-xl text-sm font-medium ${
+        aktifTab === "kategori"
+          ? "bg-green-600 text-white"
+          : "bg-zinc-100"
+      }`}
+    >
+      Kategori
+    </button>
+  </div>
+
+  {/* ================= */}
+  {/* ÜRÜN EKLE */}
+  {/* ================= */}
+  {aktifTab === "urun" && (
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+      <div className="space-y-3">
+
+        <input
+          placeholder="Ürün adı"
+          value={urunAdi}
+          onChange={(e) => setUrunAdi(e.target.value)}
+          className="w-full border p-3 rounded-xl"
+        />
+
+        <input
+          placeholder="Fiyat"
+          value={fiyat}
+          onChange={(e) => setFiyat(e.target.value)}
+          className="w-full border p-3 rounded-xl"
+        />
+
+        <select
+          value={kategoriId}
+          onChange={(e) => setKategoriId(e.target.value)}
+          className="w-full border p-3 rounded-xl"
+        >
+          <option value="">Kategori seç</option>
+          {kategoriler.map((k) => (
+            <option key={k.id} value={k.id}>{k.name}</option>
+          ))}
+        </select>
+
+        <textarea
+          placeholder="Açıklama"
+          value={aciklama}
+          onChange={(e) => setAciklama(e.target.value)}
+          className="w-full border p-3 rounded-xl"
+        />
+
+        <button
+          type="button"
+          onClick={urunEkle}
+          className="w-full bg-green-700 text-white py-3 rounded-xl"
+        >
+          Ürün Ekle
+        </button>
+
+      </div>
+<div className="flex flex-col gap-3">
+
+  {/* ÜST BİLGİ */}
+  <div>
+    <p className="text-sm font-medium text-zinc-700">
+      Ürün Görseli
+    </p>
+    <p className="text-xs text-zinc-400">
+      JPG / PNG • Otomatik optimize edilir
+    </p>
+  </div>
+
+  {/* UPLOAD ALANI */}
+  <div className="relative border-2 border-dashed border-zinc-300 hover:border-green-500 transition rounded-xl bg-zinc-50 p-4 flex flex-col items-center justify-center min-h-[240px]">
+
+    {/* PREVIEW */}
+    {preview ? (
+      <div className="w-full">
+        <img
+          src={preview}
+          className="w-full h-48 object-cover rounded-xl mb-3"
+        />
+
+        {/* ALT AKSİYON */}
+        <div className="flex justify-between text-xs">
+          <button
+            type="button"
+            onClick={() => {
+              setFile(null)
+              setPreview(null)
+            }}
+            className="text-red-500"
+          >
+            Kaldır
+          </button>
+
+          <span className="text-zinc-400">
+            Değiştirmek için tekrar tıkla
+          </span>
+        </div>
+      </div>
+    ) : (
+      <div className="text-center">
+        <p className="text-sm text-zinc-500 font-medium">
+          Görsel seçmek için tıkla
+        </p>
+        <p className="text-xs text-zinc-400 mt-1">
+          veya sürükleyip bırak
+        </p>
+      </div>
+    )}
+
+    {/* FULL CLICK AREA */}
+    <input
+      type="file"
+      accept="image/*"
+      className="absolute inset-0 opacity-0 cursor-pointer"
+      onChange={(e) => {
+        const f = e.target.files?.[0]
+        if (f) {
+          setFile(f)
+          setPreview(URL.createObjectURL(f))
+        }
+      }}
+    />
+  </div>
+
+</div>
+
+    </div>
+  )}
+
+  {/* ================= */}
+  {/* KATEGORİ */}
+  {/* ================= */}
+  {aktifTab === "kategori" && (
+    <div className="max-w-md">
 
       <input
         placeholder="Kategori adı"
         value={kategoriAdi}
         onChange={(e) => setKategoriAdi(e.target.value)}
-        className="w-full border p-3 rounded-xl mb-3 focus:ring-2 focus:ring-green-600 outline-none"
+        className="w-full border p-3 rounded-xl mb-3"
       />
 
       <button
+        type="button"
         onClick={kategoriEkle}
         className="w-full bg-green-600 text-white py-3 rounded-xl"
       >
-        Kaydet
+        Kategori Ekle
       </button>
 
       <div className="mt-4 space-y-2 max-h-[200px] overflow-y-auto">
@@ -201,119 +384,75 @@ return ( <div className="min-h-screen bg-[#f7f7f5] px-4 sm:px-6 py-6 sm:py-10 te
           </div>
         ))}
       </div>
+
     </div>
+  )}
 
-    {/* ÜRÜN EKLE */}
-    <div className="bg-white border rounded-2xl p-4 sm:p-6 shadow-sm lg:col-span-2">
-
-      <h2 className="font-semibold mb-6">Yeni Ürün</h2>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-
-        <div className="space-y-3">
-
-          <input
-            placeholder="Ürün adı"
-            value={urunAdi}
-            onChange={(e) => setUrunAdi(e.target.value)}
-            className="w-full border p-3 rounded-xl"
-          />
-
-          <input
-            placeholder="Fiyat"
-            value={fiyat}
-            onChange={(e) => setFiyat(e.target.value)}
-            className="w-full border p-3 rounded-xl"
-          />
-
-          <select
-            value={kategoriId}
-            onChange={(e) => setKategoriId(e.target.value)}
-            className="w-full border p-3 rounded-xl"
-          >
-            <option value="">Kategori seç</option>
-            {kategoriler.map((k) => (
-              <option key={k.id} value={k.id}>{k.name}</option>
-            ))}
-          </select>
-
-          <textarea
-            placeholder="Açıklama"
-            value={aciklama}
-            onChange={(e) => setAciklama(e.target.value)}
-            className="w-full border p-3 rounded-xl"
-          />
-
-          <button
-            onClick={urunEkle}
-            className="w-full bg-green-700 text-white py-3 rounded-xl"
-          >
-            Ürün Ekle
-          </button>
-        </div>
-
-        {/* GÖRSEL */}
-        <div className="border-2 border-dashed rounded-xl flex flex-col items-center justify-center p-4">
-
-          {preview ? (
-            <img
-              src={preview}
-              className="w-full h-40 object-cover rounded-xl mb-3"
-            />
-          ) : (
-            <p className="text-sm text-zinc-400">Görsel seç</p>
-          )}
-
-          <input
-            type="file"
-            accept="image/*"
-            onChange={(e) => {
-              const f = e.target.files?.[0]
-              if (f) {
-                setFile(f)
-                setPreview(URL.createObjectURL(f))
-              }
-            }}
-          />
-        </div>
-
-      </div>
-    </div>
-  </div>
+</div>
 
   {/* ÜRÜNLER */}
   <div className="mt-10">
-    <h2 className="font-semibold mb-4">Ürünler</h2>
+  <h2 className="font-semibold mb-4">Ürünler</h2>
 
-    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-      {urunler.map((u) => (
-        <div key={u.id} className="bg-white border rounded-xl overflow-hidden">
+  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+    {urunler.map((u: any) => {
 
-          <div className="h-32 bg-zinc-100">
-            {u.image_url && (
+      // 🔥 açıklama garantili
+      const desc = u.description || u.aciklama || "Açıklama yok"
+
+      return (
+        <div
+          key={u.id}
+          className="bg-white border rounded-xl overflow-hidden flex flex-col h-full"
+        >
+
+          {/* GÖRSEL */}
+          <div className="h-36 bg-zinc-100">
+            {u.image_url ? (
               <img
                 src={u.image_url}
                 className="w-full h-full object-cover"
               />
+            ) : (
+              <div className="flex items-center justify-center h-full text-xs text-zinc-400">
+                Görsel yok
+              </div>
             )}
           </div>
 
-          <div className="p-3">
-            <p className="text-sm">{u.name}</p>
-            <p className="text-green-600 font-semibold">{u.price} ₺</p>
+          {/* İÇERİK */}
+          <div className="p-3 flex flex-col gap-1 flex-grow">
 
+            {/* AD */}
+            <p className="text-sm font-medium leading-tight">
+              {u.name}
+            </p>
+
+            {/* FİYAT */}
+            <p className="text-green-600 font-semibold text-sm">
+              {u.price} ₺
+            </p>
+
+            {/* AÇIKLAMA */}
+            <p className="text-xs text-zinc-500 leading-relaxed line-clamp-2 min-h-[32px]">
+              {desc}
+            </p>
+
+            {/* BUTON */}
             <button
               onClick={() => urunSil(u.id)}
-              className="w-full bg-red-500 text-white py-2 mt-2 rounded-lg text-sm"
+              className="w-full bg-red-500 hover:bg-red-600 text-white py-2 mt-auto rounded-lg text-xs transition"
             >
               Sil
             </button>
+
           </div>
 
         </div>
-      ))}
-    </div>
+      )
+    })}
   </div>
+</div>
 
 </div>
 
